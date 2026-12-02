@@ -1,0 +1,140 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes floatOrbA {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(32px, -24px, 0) scale(1.06);
+  }
+}
+
+@keyframes floatOrbB {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-28px, 22px, 0) scale(0.95);
+  }
+}
+
+@keyframes gridDrift {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 28px 28px;
+  }
+}
+
+@keyframes scanSweep {
+  0% {
+    transform: translateY(-10vh);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(110vh);
+    opacity: 0;
+  }
+}
+
+@keyframes flowPulse {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(220%);
+    opacity: 0;
+  }
+}
+
+@keyframes lensRing {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.15;
+  }
+}
+
+.bg-editorial-dots {
+  background-image: radial-gradient(rgba(17, 17, 17, 0.085) 1px, transparent 1px);
+  background-size: 28px 28px;
+  animation: gridDrift 24s linear infinite;
+}
+
+.animate-fade-up {
+  animation: fadeUp 420ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.animate-float-orb-a {
+  animation: floatOrbA 18s ease-in-out infinite;
+}
+
+.animate-float-orb-b {
+  animation: floatOrbB 22s ease-in-out infinite;
+}
+
+.animate-scan-sweep {
+  animation: scanSweep 14s linear infinite;
+}
+
+.animate-flow-pulse {
+  animation: flowPulse 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-lens-ring {
+  animation: lensRing 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-editorial-dots,
+  .animate-fade-up,
+  .animate-float-orb-a,
+  .animate-float-orb-b,
+  .animate-scan-sweep,
+  .animate-flow-pulse,
+  .animate-lens-ring {
+    animation: none !important;
+  }
+}

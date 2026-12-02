@@ -1,0 +1,46 @@
+# Environment files
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# Dependencies
+node_modules/
+yarn.lock
+pnpm-lock.yaml
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+dist/
+dist-ssr/
+build/
+.next/
+out/
+.netlify/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+venv/
+.venv/
+
+# Training datasets (large CSVs excluded from Git)
+backend/data/training/*.csv
+
+# Editor files
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Presentations
+*.pptx
