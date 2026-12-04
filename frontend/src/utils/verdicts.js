@@ -1,225 +1,162 @@
-export const VERDICT_META = {
-  'Likely Real': {
+export const VERDICT_STYLES = {
+  real: {
     key: 'real',
     label: 'Likely Real',
-    badgeClass: 'bg-verdict-real text-on-verdict-real',
-    textClass: 'text-verdict-real-text',
-    barClass: 'bg-verdict-real',
-    description: 'Strong primary attribution and independent corroboration.',
-    range: '70 – 100',
+    headline: 'Credible Reporting Backed by Verification Signals',
+    solidBadge: 'bg-verdict-real text-on-verdict-real',
+    softBadge: 'bg-verdict-real-container text-on-verdict-real-container',
+    gaugeStroke: 'text-verdict-real',
+    textAccent: 'text-verdict-real',
+    adviceBox:
+      'bg-verdict-real-container/60 border-verdict-real/25 text-on-verdict-real-container',
+    adviceIcon: 'task_alt',
+    confidenceIcon: 'verified',
   },
-  Misleading: {
-    key: 'misleading',
-    label: 'Misleading',
-    badgeClass: 'bg-verdict-misleading text-on-verdict-misleading',
-    textClass: 'text-verdict-misleading-text',
-    barClass: 'bg-verdict-misleading',
-    description: 'Contains real facts framed out of context or overstated.',
-    range: '45 – 69',
-  },
-  Mixed: {
-    key: 'mixed',
-    label: 'Mixed',
-    badgeClass: 'bg-verdict-mixed text-on-verdict-mixed',
-    textClass: 'text-verdict-mixed-text',
-    barClass: 'bg-verdict-mixed',
-    description: 'Combines verifiable statements with unsupported assertions.',
-    range: '25 – 44',
-  },
-  'Likely Fake': {
+  fake: {
     key: 'fake',
     label: 'Likely Fake',
-    badgeClass: 'bg-verdict-fake text-on-verdict-fake',
-    textClass: 'text-verdict-fake-text',
-    barClass: 'bg-verdict-fake',
-    description: 'Contradicted by primary evidence or relies on fabricated claims.',
-    range: '0 – 24',
+    headline: 'High Misinformation Risk Detected',
+    solidBadge: 'bg-verdict-fake text-on-verdict-fake',
+    softBadge: 'bg-verdict-fake-container text-on-verdict-fake-container',
+    gaugeStroke: 'text-verdict-fake',
+    textAccent: 'text-verdict-fake',
+    adviceBox:
+      'bg-verdict-fake-container/65 border-verdict-fake/25 text-on-verdict-fake-container',
+    adviceIcon: 'gpp_bad',
+    confidenceIcon: 'warning',
   },
-  Unverifiable: {
-    key: 'unverifiable',
-    label: 'Unverifiable',
-    badgeClass: 'bg-verdict-unverifiable text-on-verdict-unverifiable',
-    textClass: 'text-on-surface-variant',
-    barClass: 'bg-verdict-unverifiable',
-    description: 'Insufficient public records or ambiguous claim scope.',
-    range: 'N/A',
-  },
-};
-
-export const HISTORY_FILTER_OPTIONS = [
-  { key: 'all', label: 'All' },
-  { key: 'real', label: 'Likely Real' },
-  { key: 'misleading', label: 'Misleading' },
-  { key: 'mixed', label: 'Mixed' },
-  { key: 'fake', label: 'Likely Fake' },
-  { key: 'unverifiable', label: 'Unverifiable' },
-];
-
-export const EXAMPLE_INPUTS = [
-  {
-    key: 'fake',
-    label: 'Try: Fake News',
-    text: 'BREAKING: Scientists PROVE that the COVID-19 vaccine permanently alters human DNA and activates a hidden kill switch via 5G networks. Anonymous whistleblowers from inside Pfizer have leaked documents showing that 98% of vaccinated individuals will experience catastrophic immune collapse within 3 years. The mainstream media is paid to hide this SHOCKING truth. Share this NOW before it gets deleted. Big Pharma is terrified of this information getting out. Your government is lying to you!!!',
-  },
-  {
-    key: 'real',
-    label: 'Try: Real News',
-    text: 'The Intergovernmental Panel on Climate Change released its latest assessment report on Monday, confirming that global average temperatures have risen 1.1 degrees Celsius above pre-industrial levels. The report, authored by 234 scientists from 66 countries and drawing on over 14,000 peer-reviewed studies, projects that without significant emissions reductions, temperatures could rise between 2.5 and 4 degrees by 2100. UN Secretary-General António Guterres called the findings "a code red for humanity." The report was unanimously approved by 195 member governments before publication.',
-  },
-  {
+  misleading: {
     key: 'misleading',
-    label: 'Try: Misleading',
-    text: 'ECONOMY IN FREEFALL: Unemployment hits record levels as Biden economy crumbles. New government data released Thursday shows unemployment claims rose by 12,000 last week to 215,000, the highest single-week jump in 18 months. Working families are being crushed under the weight of failed economic policies as experts warn of an imminent recession. The American dream is dying. Millions are being left behind while politicians in Washington ignore the crisis unfolding on Main Street.',
+    label: 'Misleading',
+    headline: 'Distorted Framing or Missing Context Detected',
+    solidBadge: 'bg-verdict-misleading text-on-verdict-misleading',
+    softBadge: 'bg-verdict-misleading-container text-on-verdict-misleading-container',
+    gaugeStroke: 'text-verdict-misleading',
+    textAccent: 'text-verdict-misleading',
+    adviceBox:
+      'bg-verdict-misleading-container/65 border-verdict-misleading/25 text-on-verdict-misleading-container',
+    adviceIcon: 'report_problem',
+    confidenceIcon: 'info',
   },
-  {
-    key: 'claim',
-    label: 'Try: Claim',
-    text: '5G towers cause cancer and governments worldwide are covering it up',
+  mixed: {
+    key: 'mixed',
+    label: 'Mixed',
+    headline: 'Mixed Signals Requiring Additional Context',
+    solidBadge: 'bg-verdict-mixed text-on-verdict-mixed',
+    softBadge: 'bg-verdict-mixed-container text-on-verdict-mixed-container',
+    gaugeStroke: 'text-verdict-mixed',
+    textAccent: 'text-verdict-mixed',
+    adviceBox:
+      'bg-verdict-mixed-container/70 border-verdict-mixed/25 text-on-verdict-mixed-container',
+    adviceIcon: 'rule',
+    confidenceIcon: 'help_outline',
   },
-];
-
-export const SAMPLE_REPORT = {
-  analysis_id: 'sample-report-demo',
-  timestamp: '2026-12-01T14:23:11.847219+00:00',
-  input_type: 'URL',
-  source_url: 'https://example.org',
-  processing_time_ms: 4312,
-  verdict: 'Likely Fake',
-  credibility_score: 12,
-  confidence: 'High',
-  summary:
-    'The article cites an unnamed "internal directive" claiming nationwide utility shutoffs, but no federal regulator or regional grid operator has issued any advisory.',
-  red_flags: [
-    'Zero named officials, agency docket numbers, or verifiable documents.',
-    'Urgent countdown framing designed to discourage fact-checking.',
-    'Domain registered 14 days ago with obscured WHOIS ownership.',
-  ],
-  credible_signals: [
-    'Correctly references the public name of the regional transmission authority.',
-  ],
-  manipulation_tactics: [
-    'Manufactured Urgency',
-    'Anonymous Authority',
-    'Fear Appeal',
-  ],
-  key_claims: [
-    'Regional grid operators plan a 48-hour blackout starting Friday.',
-    'Federal energy regulators signed an undisclosed emergency order.',
-  ],
-  reasoning:
-    'Cross-referencing the extracted claims against Federal Energy Regulatory Commission (FERC) bulletins and Associated Press archives shows no scheduled or emergency multi-state shutdowns. The article reuses phrasing from a debunked 2024 hoax while swapping dates and agency names.',
-  advice:
-    "Verify utility notices directly through your local provider's official portal before sharing.",
-  domain_info: {
-    domain: 'daily-health-alert.net',
-    rating: 'Low / Unverified',
-    bias: 'Sensationalist / Unverified',
+  neutral: {
+    key: 'neutral',
+    label: 'Unverified',
+    headline: 'Insufficient Evidence to Confirm Reliability',
+    solidBadge: 'bg-light-inverse-surface text-light-inverse-on-surface',
+    softBadge: 'bg-light-surface-container-high text-light-on-surface',
+    gaugeStroke: 'text-light-outline',
+    textAccent: 'text-light-on-surface-variant',
+    adviceBox:
+      'bg-light-surface-container border-light-outline-variant text-light-on-surface',
+    adviceIcon: 'help',
+    confidenceIcon: 'info',
   },
-  cited_sources: [],
-  corroboration_results: [
-    {
-      claim: 'Nationwide grid operators ordered a 48-hour blackout',
-      results: [
-        {
-          title: 'Reuters Fact Check: Viral grid shutdown claims are false',
-          url: 'https://www.reuters.com',
-          snippet: 'reuters.com · Verified against regional transmission operator status feeds.',
-        },
-      ],
-    },
-    {
-      claim: 'FERC issued an undisclosed emergency shutdown order',
-      results: [
-        {
-          title: 'AP News: No federal emergency blackout directive exists',
-          url: 'https://apnews.com',
-          snippet: 'apnews.com · FERC public docket shows no emergency grid shutdown directives.',
-        },
-      ],
-    },
-  ],
-  article_metadata: {
-    title: 'Emergency Grid Protocol Leak',
-    date: 'Dec 1, 2026',
-    domain: 'daily-health-alert.net',
-  },
-  image_analysis: [],
 };
 
-export function getVerdictMeta(verdict) {
-  return VERDICT_META[verdict] || VERDICT_META.Unverifiable;
+export function normalizeVerdictKey(verdict) {
+  const v = String(verdict || '').trim().toLowerCase();
+  if (v.includes('real') || v.includes('credible') || v.includes('true')) return 'real';
+  if (v.includes('fake') || v.includes('false') || v.includes('fabricat')) return 'fake';
+  if (v.includes('mislead')) return 'misleading';
+  if (v.includes('mixed') || v.includes('partial')) return 'mixed';
+  return 'neutral';
 }
 
-export function getScoreBarClass(score, verdict) {
-  if (verdict && VERDICT_META[verdict]) {
-    return VERDICT_META[verdict].barClass;
+export function getVerdictStyle(verdict) {
+  const key = normalizeVerdictKey(verdict);
+  const preset = VERDICT_STYLES[key] || VERDICT_STYLES.neutral;
+  return {
+    ...preset,
+    displayLabel: verdict || preset.label,
+  };
+}
+
+export function formatInputType(inputType) {
+  const type = String(inputType || '').toUpperCase();
+  if (type === 'URL') return { label: 'URL', icon: 'link' };
+  if (type === 'HEADLINE') return { label: 'Short Claim', icon: 'short_text' };
+  if (type === 'ARTICLE_TEXT') return { label: 'Full Article', icon: 'article' };
+  return { label: inputType || 'Text', icon: 'edit_note' };
+}
+
+export function formatProcessingTime(ms) {
+  if (typeof ms !== 'number' || Number.isNaN(ms)) return '—';
+  return `${Math.round(ms).toLocaleString()}ms`;
+}
+
+export function formatRelativeTime(timestamp) {
+  if (!timestamp) return 'Recently';
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return 'Recently';
+  const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+export function getDomainRatingBadge(rating) {
+  const r = String(rating || '').toLowerCase();
+  if (r.includes('high') || r.includes('credible') || r.includes('reliable')) {
+    return 'bg-verdict-real-container text-on-verdict-real-container';
   }
-  if (score >= 70) return 'bg-verdict-real';
-  if (score >= 45) return 'bg-verdict-misleading';
-  if (score >= 25) return 'bg-verdict-mixed';
-  return 'bg-verdict-fake';
-}
-
-export function isHttpUrl(value) {
-  const trimmed = (value || '').trim();
-  return trimmed.startsWith('http://') || trimmed.startsWith('https://');
-}
-
-export function detectInputTypeLabel(value) {
-  const trimmed = (value || '').trim();
-  if (!trimmed) return 'Auto (URL / Claim / Article)';
-  if (isHttpUrl(trimmed)) return 'URL';
-  if (trimmed.length < 150) return 'Short Claim';
-  return 'Article';
-}
-
-export function formatInputTypeBadge(inputType) {
-  if (inputType === 'URL') return 'URL';
-  if (inputType === 'HEADLINE') return 'Analyzed as: Short Claim';
-  if (inputType === 'ARTICLE_TEXT') return 'Article';
-  return inputType || 'Analysis';
-}
-
-export function formatShortInputType(inputType) {
-  if (inputType === 'URL') return 'URL';
-  if (inputType === 'HEADLINE') return 'Short Claim';
-  if (inputType === 'ARTICLE_TEXT') return 'Article';
-  return inputType || 'Text';
-}
-
-export function formatTimestamp(isoString) {
-  if (!isoString) return 'Just now';
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return isoString;
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
-}
-
-export function extractDomainFromUrl(urlString) {
-  try {
-    return new URL(urlString).hostname.replace(/^www\./, '');
-  } catch {
-    return urlString;
+  if (r.includes('questionable') || r.includes('low') || r.includes('fake') || r.includes('satire')) {
+    return 'bg-verdict-fake-container text-on-verdict-fake-container';
   }
+  if (r.includes('mixed') || r.includes('bias') || r.includes('moderate')) {
+    return 'bg-verdict-mixed-container text-on-verdict-mixed-container';
+  }
+  return 'bg-light-surface-container text-light-on-surface-variant';
 }
 
-export function buildReportSummaryText(result) {
+export function getAnalysisTitle(item) {
+  if (!item) return 'Untitled Analysis';
+  if (item.article_metadata?.title) return item.article_metadata.title;
+  if (item.key_claims && item.key_claims.length > 0) return item.key_claims[0];
+  if (item.summary) {
+    const firstSentence = item.summary.split(/(?<=[.!?])\s+/)[0];
+    return firstSentence.length > 110 ? `${firstSentence.slice(0, 107)}...` : firstSentence;
+  }
+  if (item.source_url) return item.source_url;
+  return 'Forensic Verification Report';
+}
+
+export function buildSummaryClipboardText(result) {
   if (!result) return '';
   const lines = [
     `TruthLens Verification Report`,
-    `Verdict: ${result.verdict} (${result.credibility_score}/100, Confidence: ${result.confidence})`,
-    `Summary: ${result.summary}`,
-    `Reasoning: ${result.reasoning}`,
+    `Verdict: ${result.verdict} (${result.credibility_score}/100 • ${result.confidence} Confidence)`,
   ];
-  if (result.advice) {
-    lines.push(`Reader Advice: ${result.advice}`);
+  if (result.article_metadata?.title) {
+    lines.push(`Article: ${result.article_metadata.title}`);
   }
-  if (Array.isArray(result.key_claims) && result.key_claims.length > 0) {
-    lines.push(`Key Claims:\n- ${result.key_claims.join('\n- ')}`);
+  if (result.domain_info?.domain) {
+    lines.push(`Domain: ${result.domain_info.domain} (${result.domain_info.rating}, ${result.domain_info.bias})`);
   }
-  return lines.join('\n\n');
+  if (result.summary) lines.push(`\nSummary:\n${result.summary}`);
+  if (result.advice) lines.push(`\nRecommended Action:\n${result.advice}`);
+  if (result.red_flags?.length) {
+    lines.push(`\nRed Flags:\n${result.red_flags.map((f) => `- ${f}`).join('\n')}`);
+  }
+  if (result.credible_signals?.length) {
+    lines.push(`\nCredible Signals:\n${result.credible_signals.map((s) => `- ${s}`).join('\n')}`);
+  }
+  return lines.join('\n');
 }

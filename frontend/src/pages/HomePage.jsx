@@ -1,45 +1,59 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import Layout from '../components/layout/Layout';
-import ResultsDashboard from '../components/results/ResultsDashboard';
-import { useAnalysis } from '../context/analysisContextStore';
+import { useNavigate } from 'react-router-dom';
+import { useTruthLens } from '../context/truthLensStore';
 import { analyzeContent } from '../services/api';
-import {
-  detectInputTypeLabel,
-  EXAMPLE_INPUTS,
-  isHttpUrl,
-  SAMPLE_REPORT,
-} from '../utils/verdicts';
+
+const SAMPLES = {
+  credible:
+    'NASA astronomers using the James Webb Space Telescope reported peer-reviewed near-infrared spectroscopy confirming carbon dioxide and methane absorption signatures in exoplanet K2-18 b, according to data published by the Space Telescope Science Institute and confirmed by Reuters science correspondents.',
+  hoax:
+    'SHOCKING: Government scientists secretly admit drinking tap water after midnight causes instant memory loss — share before this gets deleted!',
+  misleading:
+    'Global renewable energy output fell 40% overnight after new grid regulations took effect last Tuesday, leaving major cities without power.',
+};
+
+const SCAN_STEPS = [
+  'Extracting content & domain metadata',
+  'Running TF-IDF + Logistic Regression ML classifier',
+  'Cross-checking key claims against web sources',
+  'Synthesizing credibility verdict & manipulation signals',
+];
+
+function detectInputKind(raw) {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return { label: 'Ready for Input', icon: 'edit_note' };
+  if (/^https?:\/\/\S+/i.test(trimmed)) return { label: 'URL Detected', icon: 'link' };
+  if (trimmed.length > 260) return { label: 'Full Article', icon: 'article' };
+  return { label: 'Short Claim', icon: 'short_text' };
+}
 
 export default function HomePage() {
   const navigate = useNavigate();
-  const {
-    currentResult,
-    setCurrentResult,
-    lastInput,
-    setLastInput,
-    history,
-    addResultToHistory,
-    health,
-    refreshHealth,
-  } = useAnalysis();
-
-  const [inputText, setInputText] = useState(lastInput || '');
-  const [viewState, setViewState] = useState(() => (currentResult ? 'results' : 'input'));
-  const [validationError, setValidationError] = useState('');
-  const [apiError, setApiError] = useState('');
-  const [loadingStep, setLoadingStep] = useState(1);
-  const [loadingMessage, setLoadingMessage] = useState('Analyzing content...');
-  const [timedOut, setTimedOut] = useState(false);
-
-  const abortRef = useRef(null);
+  const { recordAnalysis } = useTruthLens();
   const textareaRef = useRef(null);
+  const abortRef = useRef(null);
+
+  const [input, setInput] = useState('');
+  const [isScanning, setIsScanning] = useState(false);
+  const [completedSteps, setCompletedSteps] = useState(1);
+  const [errorMessage, setErrorMessage] = useState('');
+
+  const trimmedLen = input.trim().length;
+  const isValid = trimmedLen >= 10;
+  const inputKind = detectInputKind(input);
 
   useEffect(() => {
-    if (currentResult) {
-      setViewState('results');
+    if (!isScanning) {
+      setCompletedSteps(1);
+      return undefined;
     }
-  }, [currentResult]);
+
+    const timer = setInterval(() => {
+      setCompletedSteps((prev) => (prev < SCAN_STEPS.length ? prev + 1 : prev));
+    }, 850);
+
+    return () => clearInterval(timer);
+  }, [isScanning]);
 
   useEffect(() => {
     return () => {
@@ -49,570 +63,368 @@ export default function HomePage() {
     };
   }, []);
 
-  function resetToInput() {
-    if (abortRef.current) {
-      abortRef.current.abort();
+  async function handlePaste() {
+    setErrorMessage('');
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          setInput(text);
+          textareaRef.current?.focus();
+          return;
+        }
+      }
+    } catch {
+      // Clipboard read not permitted; fall back cleanly to sample
     }
-    setCurrentResult(null);
-    setApiError('');
-    setTimedOut(false);
-    setViewState('input');
-  }
-
-  function handleTextChange(value) {
-    setInputText(value);
-    setLastInput(value);
-    if (value.trim().length >= 10) {
-      setValidationError('');
-    }
-  }
-
-  function handleClear() {
-    setInputText('');
-    setLastInput('');
-    setValidationError('');
-    setApiError('');
+    setInput(SAMPLES.credible);
     textareaRef.current?.focus();
   }
 
-  function handleSelectExample(sampleText) {
-    setInputText(sampleText);
-    setLastInput(sampleText);
-    setValidationError('');
-    setApiError('');
+  function handleClear() {
+    setInput('');
+    setErrorMessage('');
+    textareaRef.current?.focus();
   }
 
-  async function runAnalysis(overrideText) {
-    const textToAnalyze = (overrideText ?? inputText).trim();
-    if (textToAnalyze.length < 10) {
-      setValidationError('Enter at least 10 characters or a valid URL to analyze.');
-      return;
+  function handleSample(key) {
+    if (SAMPLES[key]) {
+      setInput(SAMPLES[key]);
+      setErrorMessage('');
+      textareaRef.current?.focus();
     }
+  }
 
-    if (abortRef.current) {
-      abortRef.current.abort();
-    }
+  async function handleAnalyze() {
+    if (!isValid || isScanning) return;
+    setErrorMessage('');
+    setIsScanning(true);
+    setCompletedSteps(1);
+
     const controller = new AbortController();
     abortRef.current = controller;
 
-    const urlMode = isHttpUrl(textToAnalyze);
-    setValidationError('');
-    setApiError('');
-    setTimedOut(false);
-    setLoadingStep(1);
-    setLoadingMessage(urlMode ? 'Fetching article...' : 'Analyzing content...');
-    setViewState('loading');
-
-    const step2Timer = setTimeout(() => {
-      setLoadingStep(2);
-      setLoadingMessage('Analyzing content...');
-    }, 2500);
-
-    const stillAnalyzingTimer = setTimeout(() => {
-      setLoadingStep(3);
-      setLoadingMessage('Running AI reasoning & live web corroboration...');
-    }, 6000);
-
-    const coldStartTimer = setTimeout(() => {
-      setLoadingMessage('Waking up Render server — first request can take 30–40s...');
-    }, 15000);
-
-    const timeoutWarningTimer = setTimeout(() => {
-      setTimedOut(true);
-    }, 45000);
-
     try {
-      const result = await analyzeContent(textToAnalyze, {
-        signal: controller.signal,
-        maxRetries: 2,
-        onRetry: ({ attempt, maxAttempts }) => {
-          setLoadingMessage(
-            `Waking server & retrying automatically (attempt ${attempt} of ${maxAttempts})...`
-          );
-        },
+      const result = await analyzeContent(input.trim(), controller.signal);
+      setCompletedSteps(SCAN_STEPS.length);
+      recordAnalysis(result);
+      navigate(`/results/${encodeURIComponent(result.analysis_id)}`, {
+        state: { result },
       });
-      addResultToHistory(result, textToAnalyze);
-      setViewState('results');
     } catch (err) {
-      if (err?.name === 'AbortError') {
+      if (err.name === 'AbortError') {
         return;
       }
-      setApiError(err?.message || 'Analysis failed. Please try again.');
+      setErrorMessage(
+        err.message || 'Could not complete analysis. Ensure the TruthLens backend is running.'
+      );
+      setIsScanning(false);
     } finally {
-      clearTimeout(step2Timer);
-      clearTimeout(stillAnalyzingTimer);
-      clearTimeout(coldStartTimer);
-      clearTimeout(timeoutWarningTimer);
       abortRef.current = null;
     }
   }
 
-  function handleCancelLoading() {
+  function handleCancelScan() {
     if (abortRef.current) {
       abortRef.current.abort();
+      abortRef.current = null;
     }
-    setApiError('');
-    setTimedOut(false);
-    setViewState('input');
+    setIsScanning(false);
   }
 
-  function handleInspectSampleReport() {
-    setCurrentResult(SAMPLE_REPORT);
-    navigate('/results');
+  function handleKeyDown(e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && isValid && !isScanning) {
+      e.preventDefault();
+      handleAnalyze();
+    }
   }
-
-  const detectedType = detectInputTypeLabel(inputText);
 
   return (
-    <Layout onBrandClick={resetToInput}>
-      {viewState === 'results' && currentResult ? (
-        <ResultsDashboard result={currentResult} onAnalyzeAnother={resetToInput} />
-      ) : (
-        <>
-          {/* Hero & Diagrammatic Verification Flow Visual */}
-          <section className="max-w-6xl mx-auto px-gutter-lg pt-section pb-gutter-xl">
-            <div className="flex flex-col items-center text-center gap-gutter-lg">
-              <h1 className="font-display text-display-lg-mobile md:text-display-lg text-on-surface tracking-wider uppercase text-balance animate-fade-up">
-                VERIFY. ANALYZE.
-              </h1>
+    <main
+      id="analyze"
+      className="flex-1 w-full max-w-6xl mx-auto px-gutter-md sm:px-gutter-lg pt-12 sm:pt-16 pb-20 flex flex-col items-center gap-12 animate-surface-enter"
+    >
+      {/* Hero Header */}
+      <section className="max-w-2xl text-center flex flex-col items-center gap-gutter-md">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-light-surface-bright border border-light-outline-variant text-light-secondary">
+          <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+            fact_check
+          </span>
+          <span className="font-label text-label-md">AI + ML Misinformation Forensics</span>
+        </span>
 
-              {/* Diagrammatic Verification Flow Visual */}
-              <div
-                className="w-full max-w-3xl py-gutter-md animate-fade-up"
-                style={{ animationDelay: '70ms' }}
-              >
-                <div className="grid grid-cols-3 items-center gap-gutter-sm md:gap-gutter-lg">
-                  {/* Left Inputs */}
-                  <div className="flex flex-col items-end gap-gutter-lg">
-                    <div className="flex items-center gap-gutter-sm">
-                      <span className="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant font-label text-label-md text-on-surface-variant transition-colors duration-state-change hover:border-outline hover:text-on-surface">
-                        Article
-                      </span>
-                      <span className="hidden sm:block relative w-10 h-px bg-outline-variant overflow-hidden">
-                        <span className="absolute inset-y-0 w-4 bg-accent animate-flow-pulse" />
-                      </span>
-                      <span className="hidden sm:block w-1.5 h-1.5 rounded-full bg-primary" />
-                    </div>
-                    <div className="flex items-center gap-gutter-sm">
-                      <span className="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant font-label text-label-md text-on-surface-variant transition-colors duration-state-change hover:border-outline hover:text-on-surface">
-                        Headline
-                      </span>
-                      <span className="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant font-label text-label-md text-on-surface-variant transition-colors duration-state-change hover:border-outline hover:text-on-surface">
-                        URL
-                      </span>
-                      <span className="hidden sm:block relative w-6 h-px bg-outline-variant overflow-hidden">
-                        <span
-                          className="absolute inset-y-0 w-3 bg-accent animate-flow-pulse"
-                          style={{ animationDelay: '0.6s' }}
-                        />
-                      </span>
-                      <span className="hidden sm:block w-1.5 h-1.5 rounded-full bg-primary" />
-                    </div>
-                  </div>
+        <h1 className="font-headline text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance">
+          Verify Any Claim, Headline, or Article in Seconds.
+        </h1>
 
-                  {/* Center Emblem Tile */}
-                  <div className="flex justify-center">
-                    <div className="relative w-24 h-24 md:w-28 md:h-28 rounded-xl bg-surface-container-low border border-outline-variant flex items-center justify-center p-gutter-sm">
-                      <span
-                        className="absolute inset-0 rounded-xl border border-accent/40 animate-lens-ring pointer-events-none"
-                        aria-hidden="true"
-                      />
-                      <div className="relative w-full h-full rounded-lg bg-surface-container-lowest border border-outline-variant flex items-center justify-center shadow-sm">
-                        <svg
-                          width="36"
-                          height="36"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.2"
-                          className="text-on-surface"
-                          aria-hidden="true"
-                        >
-                          <circle cx="11" cy="11" r="7" />
-                          <path d="M20 20l-4-4" />
-                          <circle cx="11" cy="11" r="2.2" fill="currentColor" stroke="none" />
-                        </svg>
-                      </div>
-                    </div>
-                  </div>
+        <p className="font-body text-body-lg text-light-on-surface-variant max-w-xl text-pretty">
+          Multi-signal verification combining trained ML classification, AI reasoning, domain reputation, and live web corroboration.
+        </p>
+      </section>
 
-                  {/* Right Outputs */}
-                  <div className="flex flex-col items-start gap-gutter-lg">
-                    <div className="flex items-center gap-gutter-sm">
-                      <span className="hidden sm:block w-1.5 h-1.5 rounded-full bg-primary" />
-                      <span className="hidden sm:block relative w-10 h-px bg-outline-variant overflow-hidden">
-                        <span
-                          className="absolute inset-y-0 w-4 bg-primary animate-flow-pulse"
-                          style={{ animationDelay: '1.1s' }}
-                        />
-                      </span>
-                      <span className="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant font-label text-label-md text-on-surface-variant transition-colors duration-state-change hover:border-outline hover:text-on-surface">
-                        Extract
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-gutter-sm flex-wrap">
-                      <span className="hidden sm:block w-1.5 h-1.5 rounded-full bg-primary" />
-                      <span className="hidden sm:block relative w-6 h-px bg-outline-variant overflow-hidden">
-                        <span
-                          className="absolute inset-y-0 w-3 bg-primary animate-flow-pulse"
-                          style={{ animationDelay: '1.5s' }}
-                        />
-                      </span>
-                      <span className="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant font-label text-label-md text-on-surface-variant transition-colors duration-state-change hover:border-outline hover:text-on-surface">
-                        AI
-                      </span>
-                      <span className="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant font-label text-label-md text-on-surface-variant transition-colors duration-state-change hover:border-outline hover:text-on-surface">
-                        Search
-                      </span>
-                      <span className="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant font-label text-label-md text-on-surface-variant transition-colors duration-state-change hover:border-outline hover:text-on-surface">
-                        Score
-                      </span>
-                    </div>
-                  </div>
-                </div>
+      {/* Unified Smart Input Card OR Live Scanning State */}
+      {!isScanning ? (
+        <section aria-label="Content verification composer" className="w-full max-w-3xl">
+          <div className="w-full rounded-lg bg-light-surface-bright border border-light-outline-variant p-5 flex flex-col gap-3 transition-colors duration-state-change ease-state-change focus-within:border-light-primary focus-within:ring-2 focus-within:ring-light-primary/20">
+            {/* Top Micro-Bar */}
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-light-outline-variant/60">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant">
+                  <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
+                    {inputKind.icon}
+                  </span>
+                  <span className="font-label text-label-md">{inputKind.label}</span>
+                </span>
               </div>
 
-              <h2
-                className="font-display text-display-lg-mobile md:text-display-lg text-on-surface tracking-wider uppercase text-balance animate-fade-up"
-                style={{ animationDelay: '130ms' }}
-              >
-                SEE THROUGH THE NOISE.
-              </h2>
-              <p
-                className="font-body text-body-lg text-on-surface-variant max-w-prose text-pretty animate-fade-up"
-                style={{ animationDelay: '180ms' }}
-              >
-                TruthLens cross-checks news articles, viral claims, and URLs against live web
-                corroboration and domain credibility signals.
-              </p>
-            </div>
-          </section>
-
-          {/* Primary Analyzer Workspace */}
-          <section className="max-w-4xl mx-auto px-gutter-lg pb-section">
-            {viewState === 'input' && (
-              <div
-                className="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-lg animate-fade-up transition-shadow duration-surface-enter hover:shadow-sm"
-                style={{ animationDelay: '220ms' }}
-              >
-                <div className="flex items-center justify-between gap-gutter-sm">
-                  <label
-                    htmlFor="analyzer-textarea"
-                    className="font-label text-label-md text-on-surface-variant uppercase"
-                  >
-                    Content Input
-                  </label>
-                  {inputText.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleClear}
-                      className="inline-flex items-center gap-gutter-xs px-2.5 py-1 rounded bg-surface-container-low text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change"
-                    >
-                      <span>Clear</span>
-                      <span className="material-symbols-outlined text-body-md" aria-hidden="true">
-                        close
-                      </span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex flex-col gap-gutter-sm">
-                  <textarea
-                    ref={textareaRef}
-                    id="analyzer-textarea"
-                    rows={5}
-                    value={inputText}
-                    onFocus={() => {
-                      if (health.status !== 'online') {
-                        refreshHealth();
-                      }
-                    }}
-                    onChange={(e) => handleTextChange(e.target.value)}
-                    placeholder="Paste news article text, headline, or URL..."
-                    className="w-full rounded-md bg-surface text-on-surface border border-outline-variant p-gutter-md font-body text-body-lg placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary resize-y"
-                  />
-
-                  <div className="flex flex-wrap items-center justify-between gap-gutter-sm px-1">
-                    <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-                      {inputText.length.toLocaleString()} chars | Detected: {detectedType}
-                      {inputText.length > 50000 ? ' (will truncate to 50,000)' : ''}
-                    </span>
-                    {validationError && (
-                      <span role="alert" className="font-label text-label-md text-verdict-fake-text">
-                        {validationError}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Try an Example Row */}
-                <div className="flex flex-col gap-gutter-sm">
-                  <span className="font-label text-label-md text-on-surface-variant uppercase">
-                    Try an example:
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handlePaste}
+                  className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded bg-transparent text-light-on-surface-variant hover:bg-light-surface-container active:scale-95 transition-transform duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                >
+                  <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                    content_paste
                   </span>
-                  <div className="flex flex-wrap items-center gap-gutter-sm">
-                    {EXAMPLE_INPUTS.map((example) => (
-                      <button
-                        key={example.key}
-                        type="button"
-                        onClick={() => handleSelectExample(example.text)}
-                        className="inline-flex items-center gap-gutter-xs px-3 py-1.5 rounded-full bg-surface-container-lowest text-on-surface border border-outline-variant font-label text-label-md transition-all duration-state-change hover:bg-surface-container-low hover:border-outline active:scale-[0.98]"
-                      >
-                        <span>{example.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                  <span className="font-label text-label-md">Paste</span>
+                </button>
 
-                {/* Primary CTA */}
-                <div className="flex justify-center pt-gutter-sm">
+                {input.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => runAnalysis()}
-                    className="group inline-flex items-center gap-gutter-sm pl-2 pr-gutter-lg py-2.5 rounded-md bg-primary text-on-primary font-body text-label-lg transition-all duration-state-change hover:opacity-90 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    onClick={handleClear}
+                    className="inline-flex items-center justify-center gap-1 h-8 px-3 rounded bg-transparent text-light-on-surface-variant hover:bg-light-surface-container active:scale-95 transition-transform duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
                   >
-                    <span
-                      className="inline-flex items-center justify-center w-7 h-7 rounded-sm bg-accent text-on-primary transition-transform duration-state-change group-hover:translate-x-0.5"
-                      aria-hidden="true"
-                    >
-                      <span className="material-symbols-outlined text-body-md">arrow_forward</span>
+                    <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                      close
                     </span>
-                    <span>Analyze Content</span>
+                    <span className="font-label text-label-md">Clear</span>
                   </button>
-                </div>
-              </div>
-            )}
-
-            {viewState === 'loading' && (
-              <div className="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-xl flex flex-col items-center text-center gap-gutter-lg animate-fade-up">
-                {!apiError ? (
-                  <>
-                    <div className="relative w-16 h-16 rounded-lg bg-surface-container-low border border-outline-variant flex items-center justify-center">
-                      <span
-                        className="absolute inset-0 rounded-lg border border-accent/50 animate-lens-ring pointer-events-none"
-                        aria-hidden="true"
-                      />
-                      <span
-                        className="material-symbols-outlined text-headline-lg text-accent animate-spin"
-                        aria-hidden="true"
-                      >
-                        progress_activity
-                      </span>
-                    </div>
-                    <div className="flex flex-col gap-gutter-xs">
-                      <h3 className="font-headline text-headline-sm text-on-surface">
-                        {timedOut
-                          ? 'Taking longer than expected...'
-                          : loadingMessage}
-                      </h3>
-                      <p className="font-body text-body-md text-on-surface-variant">
-                        {timedOut
-                          ? 'The server may be cold-starting or stuck. You can keep waiting, retry, or edit your input.'
-                          : 'Cross-referencing claims against live search and domain signals.'}
-                      </p>
-                    </div>
-
-                    {/* 3-Step Tracker */}
-                    <div className="flex flex-wrap items-center justify-center gap-gutter-sm">
-                      {[
-                        { num: 1, label: '1. Extract' },
-                        { num: 2, label: '2. AI' },
-                        { num: 3, label: '3. Search' },
-                      ].map((step, index) => {
-                        const active = loadingStep >= step.num;
-                        return (
-                          <div key={step.num} className="inline-flex items-center gap-gutter-sm">
-                            {index > 0 && (
-                              <span
-                                className="text-on-surface-variant font-label text-label-md"
-                                aria-hidden="true"
-                              >
-                                -&gt;
-                              </span>
-                            )}
-                            <span
-                              className={
-                                active
-                                  ? 'px-3 py-1.5 rounded-full bg-primary text-on-primary font-label text-label-md transition-colors duration-state-change'
-                                  : 'px-3 py-1.5 rounded-full bg-surface-container-low text-on-surface-variant border border-outline-variant font-label text-label-md transition-colors duration-state-change'
-                              }
-                            >
-                              {step.label}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-center gap-gutter-sm pt-gutter-sm">
-                      {timedOut && (
-                        <button
-                          type="button"
-                          onClick={() => runAnalysis()}
-                          className="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded-md bg-primary text-on-primary font-body text-label-lg hover:opacity-90"
-                        >
-                          <span>Retry Analysis</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleCancelLoading}
-                        className="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded-md bg-surface-container-lowest text-on-surface border border-outline-variant font-body text-label-lg hover:bg-surface-container-low"
-                      >
-                        <span>Cancel</span>
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="w-16 h-16 rounded-lg bg-surface-container-low border border-outline-variant flex items-center justify-center">
-                      <span
-                        className="material-symbols-outlined text-headline-lg text-verdict-fake-text"
-                        aria-hidden="true"
-                      >
-                        error
-                      </span>
-                    </div>
-                    <div className="flex flex-col gap-gutter-xs">
-                      <h3 className="font-headline text-headline-sm text-on-surface">
-                        Analysis Could Not Complete
-                      </h3>
-                      <p role="alert" className="font-body text-body-md text-verdict-fake-text max-w-prose">
-                        {apiError}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-center gap-gutter-sm">
-                      <button
-                        type="button"
-                        onClick={() => runAnalysis()}
-                        className="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded-md bg-primary text-on-primary font-body text-label-lg hover:opacity-90"
-                      >
-                        <span>Retry Analysis</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleCancelLoading}
-                        className="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded-md bg-surface-container-lowest text-on-surface border border-outline-variant font-body text-label-lg hover:bg-surface-container-low"
-                      >
-                        <span>Edit Input</span>
-                      </button>
-                    </div>
-                  </>
                 )}
               </div>
-            )}
-          </section>
+            </div>
 
-          {viewState === 'input' && (
-            <>
-              {/* Metrics & Action Strip (Bento Card Pattern) */}
-              <section className="max-w-6xl mx-auto px-gutter-lg pb-section">
-                <div className="bg-surface-container-lowest border border-outline-variant rounded-lg grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-outline-variant">
-                  <div className="p-gutter-lg md:p-gutter-xl flex flex-col justify-between gap-gutter-lg">
-                    <span className="font-label text-label-md text-on-surface-variant uppercase">
-                      Verification Pipeline
-                    </span>
-                    <div className="flex flex-col gap-gutter-xs">
-                      <span className="font-display text-display-md text-on-surface tabular-nums">
-                        6-Stage
-                      </span>
-                      <span className="font-body text-body-md text-on-surface-variant">
-                        Extraction, AI reasoning &amp; live web search
-                      </span>
-                    </div>
-                  </div>
+            {/* Textarea */}
+            <label htmlFor="claim-input" className="sr-only">
+              Paste a URL, headline, or full article text to verify
+            </label>
+            <textarea
+              ref={textareaRef}
+              id="claim-input"
+              rows={5}
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value);
+                if (errorMessage) setErrorMessage('');
+              }}
+              onKeyDown={handleKeyDown}
+              placeholder="Paste a news URL, viral claim, headline, or full article excerpt to run forensic verification..."
+              className="w-full min-h-[140px] max-h-[320px] resize-y border-0 bg-transparent p-0 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:ring-0 focus:outline-none"
+            />
 
-                  <div className="p-gutter-lg md:p-gutter-xl flex flex-col justify-between gap-gutter-lg">
-                    <span className="font-label text-label-md text-on-surface-variant uppercase">
-                      Recent Session Cache
-                    </span>
-                    <div className="flex flex-col gap-gutter-xs">
-                      <span className="font-display text-display-md text-on-surface tabular-nums">
-                        {history.length > 0 ? history.length : '20'}
-                      </span>
-                      <span className="font-body text-body-md text-on-surface-variant">
-                        {history.length > 0
-                          ? 'Cached verification reports ready to reopen'
-                          : 'Up to 20 cached verification reports per session'}
-                      </span>
-                    </div>
-                  </div>
+            {/* Bottom Action Footer */}
+            <footer className="pt-3 border-t border-light-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span
+                  className={`font-mono text-mono-sm tabular-nums ${
+                    isValid ? 'text-verdict-real' : 'text-light-on-surface-variant'
+                  }`}
+                >
+                  {trimmedLen} / 10+ chars
+                </span>
+                <span className="hidden sm:inline text-light-outline-variant" aria-hidden="true">
+                  |
+                </span>
+                <span className="hidden sm:inline font-body text-body-sm text-light-outline">
+                  Ctrl + Enter to analyze
+                </span>
+              </div>
 
-                  <div className="p-gutter-lg md:p-gutter-xl flex flex-col justify-between gap-gutter-md">
-                    <p className="font-body text-body-md text-on-surface-variant text-pretty">
-                      Inspect any article URL, headline, or social claim. Our pipeline scores
-                      credibility from 0 to 100 with transparent evidence.
-                    </p>
-                    <div>
-                      <Link
-                        to="/about"
-                        className="inline-flex items-center gap-gutter-sm px-gutter-md py-2 rounded-md bg-surface-container-lowest text-on-surface border border-outline-variant font-body text-label-lg hover:bg-surface-container-low transition-colors duration-state-change"
-                      >
-                        <span
-                          className="w-5 h-5 rounded-sm bg-primary text-on-primary inline-flex items-center justify-center"
-                          aria-hidden="true"
-                        >
-                          <span className="material-symbols-outlined text-label-md">layers</span>
-                        </span>
-                        <span>How It Works</span>
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              </section>
+              {/* Primary CTA */}
+              <button
+                type="button"
+                disabled={!isValid}
+                onClick={handleAnalyze}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-6 rounded-md bg-light-primary text-light-on-primary hover:bg-light-primary-container active:scale-95 transition-all duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface-bright disabled:bg-light-surface-container-highest disabled:text-light-on-surface-variant disabled:cursor-not-allowed disabled:active:scale-100"
+              >
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  travel_explore
+                </span>
+                <span className="font-label text-label-lg">Analyze Content</span>
+              </button>
+            </footer>
+          </div>
 
-              {/* Editorial Split Section */}
-              <section className="max-w-6xl mx-auto px-gutter-lg pb-section">
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-gutter-xl items-center">
-                  <div className="md:col-span-7 flex flex-col gap-gutter-lg">
-                    <h2 className="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance">
-                      Transparent AI reasoning
-                    </h2>
-                    <p className="font-headline text-headline-md text-on-surface-variant text-balance">
-                      Backed by live web corroboration
-                    </p>
-                    <p className="font-body text-body-md text-on-surface-variant max-w-prose text-pretty">
-                      Every verdict includes red flags, credible signals, manipulation tactics, and
-                      direct links to independent fact-checking sources.
-                    </p>
-                    <div>
-                      <button
-                        type="button"
-                        onClick={handleInspectSampleReport}
-                        className="group inline-flex items-center gap-gutter-sm px-gutter-md py-2.5 rounded-md bg-surface-container-lowest text-on-surface border border-outline-variant font-body text-label-lg hover:bg-surface-container-low hover:border-outline transition-all duration-state-change active:scale-[0.98]"
-                      >
-                        <span
-                          className="w-5 h-5 rounded-sm bg-primary text-on-primary inline-flex items-center justify-center transition-transform duration-state-change group-hover:scale-105"
-                          aria-hidden="true"
-                        >
-                          <span className="material-symbols-outlined text-label-md">fact_check</span>
-                        </span>
-                        <span>Inspect Sample Report</span>
-                      </button>
-                    </div>
-                  </div>
+          {/* Inline Error Alert */}
+          {errorMessage && (
+            <div
+              role="alert"
+              className="mt-4 rounded bg-verdict-fake-container border border-verdict-fake/30 px-4 py-3 flex items-start gap-2.5 text-on-verdict-fake-container animate-surface-enter"
+            >
+              <span className="material-symbols-outlined text-title-md shrink-0 mt-0.5" aria-hidden="true">
+                error_outline
+              </span>
+              <div className="flex-1 min-w-0">
+                <p className="font-label text-label-md">Analysis Error</p>
+                <p className="font-body text-body-sm mt-0.5">{errorMessage}</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss error"
+                onClick={() => setErrorMessage('')}
+                className="inline-flex items-center justify-center w-7 h-7 rounded-sm hover:bg-verdict-fake/10"
+              >
+                <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                  close
+                </span>
+              </button>
+            </div>
+          )}
 
-                  <div className="md:col-span-5">
-                    <div
-                      className="bg-surface-container-low border border-outline-variant rounded-lg p-gutter-lg font-label text-label-md text-on-surface-variant overflow-x-auto select-none transition-colors duration-state-change hover:border-outline"
+          {/* Quick-Test Sample Strip */}
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            <span className="font-body text-body-sm text-light-on-surface-variant mr-1">
+              Try a sample:
+            </span>
+
+            <button
+              type="button"
+              onClick={() => handleSample('credible')}
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-light-surface-bright text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container active:scale-95 transition-transform duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+            >
+              <span className="w-2 h-2 rounded-full bg-verdict-real" aria-hidden="true" />
+              <span className="font-label text-label-md">Credible Science Report</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSample('hoax')}
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-light-surface-bright text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container active:scale-95 transition-transform duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+            >
+              <span className="w-2 h-2 rounded-full bg-verdict-fake" aria-hidden="true" />
+              <span className="font-label text-label-md">Clickbait Hoax</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSample('misleading')}
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-light-surface-bright text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container active:scale-95 transition-transform duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+            >
+              <span className="w-2 h-2 rounded-full bg-verdict-misleading" aria-hidden="true" />
+              <span className="font-label text-label-md">Misleading Stat</span>
+            </button>
+          </div>
+        </section>
+      ) : (
+        <section aria-live="polite" className="w-full max-w-xl animate-surface-enter">
+          <div className="rounded-lg bg-light-surface-bright border border-light-outline-variant p-6 flex flex-col gap-5">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center justify-center w-10 h-10 rounded-md bg-light-primary-container text-light-on-primary-container shrink-0">
+                <span
+                  className="material-symbols-outlined text-headline-md animate-spin"
+                  aria-hidden="true"
+                >
+                  progress_activity
+                </span>
+              </span>
+              <div>
+                <h2 className="font-title text-title-lg text-light-on-surface">
+                  Running Forensic Pipeline
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  Analyzing linguistic signals and cross-checking web sources...
+                </p>
+              </div>
+            </div>
+
+            <ol className="flex flex-col gap-3 border-t border-b border-light-outline-variant py-4">
+              {SCAN_STEPS.map((label, idx) => {
+                const stepNum = idx + 1;
+                const isDone = stepNum <= completedSteps;
+                return (
+                  <li
+                    key={label}
+                    className={`flex items-center gap-3 transition-colors duration-state-change ${
+                      isDone ? 'text-light-on-surface' : 'text-light-on-surface-variant'
+                    }`}
+                  >
+                    <span
+                      className={`material-symbols-outlined text-title-md ${
+                        isDone ? 'text-verdict-real' : 'text-light-outline'
+                      }`}
                       aria-hidden="true"
                     >
-                      <pre className="leading-relaxed">{`+---[ VERIFICATION ENGINE ]---+
-|  INPUT  : URL / CLAIM       |
-|  STAGE 1: TEXT EXTRACTION   |
-|  STAGE 2: PRE-CHECK SIGNALS |
-|  STAGE 3: AI REASONING      |
-|  STAGE 4: WEB CORROBORATION |
-|  OUTPUT : SCORE [0..100]    |
-+-----------------------------+`}</pre>
-                    </div>
-                  </div>
-                </div>
-              </section>
-            </>
-          )}
-        </>
+                      {isDone ? 'check_circle' : 'radio_button_unchecked'}
+                    </span>
+                    <span className="font-body text-body-md">{label}</span>
+                  </li>
+                );
+              })}
+            </ol>
+
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={handleCancelScan}
+                className="inline-flex items-center justify-center h-9 px-4 rounded bg-transparent text-light-on-surface-variant hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+              >
+                <span className="font-label text-label-lg">Cancel Analysis</span>
+              </button>
+            </div>
+          </div>
+        </section>
       )}
-    </Layout>
+
+      {/* Compact Capability Strip */}
+      <section
+        aria-label="Verification capabilities"
+        className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch"
+      >
+        <article className="h-full rounded-lg bg-light-surface-bright border border-light-outline-variant p-5 flex flex-col gap-2">
+          <div className="flex items-center gap-2.5">
+            <span
+              className="inline-flex items-center justify-center w-8 h-8 rounded bg-light-primary-container text-light-on-primary-container"
+              aria-hidden="true"
+            >
+              <span className="material-symbols-outlined text-title-md">psychology</span>
+            </span>
+            <h2 className="font-title text-title-md text-light-on-surface">Trained ML Model</h2>
+          </div>
+          <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
+            98.0% benchmark accuracy across 46k labeled articles with transparent keyword weights.
+          </p>
+        </article>
+
+        <article className="h-full rounded-lg bg-light-surface-bright border border-light-outline-variant p-5 flex flex-col gap-2">
+          <div className="flex items-center gap-2.5">
+            <span
+              className="inline-flex items-center justify-center w-8 h-8 rounded bg-light-tertiary-container text-light-on-tertiary-container"
+              aria-hidden="true"
+            >
+              <span className="material-symbols-outlined text-title-md">public</span>
+            </span>
+            <h2 className="font-title text-title-md text-light-on-surface">Web Corroboration</h2>
+          </div>
+          <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
+            Extracts verifiable claims and cross-checks them against independent reporting.
+          </p>
+        </article>
+
+        <article className="h-full rounded-lg bg-light-surface-bright border border-light-outline-variant p-5 flex flex-col gap-2">
+          <div className="flex items-center gap-2.5">
+            <span
+              className="inline-flex items-center justify-center w-8 h-8 rounded bg-light-secondary-container text-light-on-secondary-container"
+              aria-hidden="true"
+            >
+              <span className="material-symbols-outlined text-title-md">shield</span>
+            </span>
+            <h2 className="font-title text-title-md text-light-on-surface">Manipulation &amp; Bias</h2>
+          </div>
+          <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
+            Surfaces loaded framing, false urgency, and domain reputation signals at a glance.
+          </p>
+        </article>
+      </section>
+    </main>
   );
 }
