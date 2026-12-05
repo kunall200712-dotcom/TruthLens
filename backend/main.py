@@ -54,6 +54,7 @@ app = FastAPI(
     description="AI-powered fake news and misinformation detection",
     version="1.0.0",
     lifespan=lifespan,
+    telemetry={"tracing": False, "metrics": False, "logs": False},
 )
 
 allowed_origins_str = os.getenv("ALLOWED_ORIGINS", "")
