@@ -5,9 +5,18 @@ title TruthLens Launcher
 set "ROOT_DIR=%~dp0"
 set "BACKEND_DIR=%ROOT_DIR%backend"
 set "FRONTEND_DIR=%ROOT_DIR%frontend"
+set "PORT=8000"
+if not "%~1"=="" set "PORT=%~1"
+
+:find_port
+netstat -ano | findstr /R /C:":%PORT% .*LISTENING" >nul 2>&1
+if not errorlevel 1 (
+    set /a PORT+=1
+    goto find_port
+)
 
 echo ==================================================
-echo   Starting TruthLens (Backend + Frontend)
+echo   Starting TruthLens (Unified Single-Port Server)
 echo ==================================================
 echo.
 
@@ -55,24 +64,35 @@ if not exist "%FRONTEND_DIR%\node_modules" (
     popd
 )
 
+echo [1/2] Building Frontend bundle for single-port serving...
+pushd "%FRONTEND_DIR%"
+call npm run build
+if errorlevel 1 (
+    popd
+    echo [ERROR] Frontend build failed.
+    pause
+    exit /b 1
+)
+popd
+
 if not exist "%BACKEND_DIR%\.env" (
     echo [Note] backend\.env not found. API keys are optional for local ML mode,
     echo        or copy backend\.env.example to backend\.env to configure AI keys.
     echo.
 )
 
-echo [1/2] Launching Backend API on http://127.0.0.1:8000 ...
-start "TruthLens Backend" /D "%BACKEND_DIR%" cmd /k "call venv\Scripts\activate.bat && uvicorn main:app --reload --host 127.0.0.1 --port 8000"
+echo [2/2] Launching Unified TruthLens Server on http://localhost:%PORT% ...
+start "TruthLens Server (Port %PORT%)" /D "%BACKEND_DIR%" cmd /k "call venv\Scripts\activate.bat && uvicorn main:app --reload --host 127.0.0.1 --port %PORT%"
 
-echo [2/2] Launching Frontend Dev Server (Vite)...
-start "TruthLens Frontend" /D "%FRONTEND_DIR%" cmd /k "npm run dev -- --open"
+timeout /t 3 /nobreak >nul
+start "" "http://localhost:%PORT%"
 
 echo.
 echo ==================================================
-echo   TruthLens is starting!
-echo   Frontend : http://localhost:5173 (auto-opens actual port)
-echo   Backend  : http://127.0.0.1:8000
-echo   API Docs : http://127.0.0.1:8000/docs
+echo   TruthLens is running on ONE port (%PORT%)!
+echo   App URL  : http://localhost:%PORT%
+echo   API Base : http://localhost:%PORT%/api
+echo   API Docs : http://localhost:%PORT%/docs
 echo ==================================================
 echo.
 endlocal
